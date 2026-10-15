@@ -3,6 +3,7 @@
 This module provides the TerrainMeshPipeline class which coordinates all steps
 of the mesh generation process from terrain extraction to OpenFOAM export.
 """
+import copy
 import logging
 import numpy as np
 from pathlib import Path
@@ -97,10 +98,14 @@ class TerrainMeshPipeline:
             ValueError: If configuration parameters are invalid
         """
         
-        # Setup configs and output directory
-        mesh_config = mesh_config or MeshConfig()
-        boundary_config = boundary_config or BoundaryConfig()
-        visualization_config = visualization_config or VisualizationConfig()
+        # Setup configs and output directory. Work on copies: the ceiling
+        # adjustment below must not leak into the caller's config (it used to
+        # accumulate across rotations/terrains sharing one config object).
+        terrain_config = copy.deepcopy(terrain_config)
+        grid_config = copy.deepcopy(grid_config)
+        mesh_config = copy.deepcopy(mesh_config) if mesh_config else MeshConfig()
+        boundary_config = copy.deepcopy(boundary_config) if boundary_config else BoundaryConfig()
+        visualization_config = copy.deepcopy(visualization_config) if visualization_config else VisualizationConfig()
         
         if output_dir is None:
             output_dir = Path.cwd() / 'terrain_mesh_output'
@@ -125,7 +130,10 @@ class TerrainMeshPipeline:
             roughness_data, roughness_transform = \
                 self.processor.extract_rotated_rmap(rmap_path, terrain_config)
         
-        if mesh_config.adjust_ceiling_for_terrain and min_elevation >= 0.0:
+        if mesh_config.domain_height_override is not None:
+            logger.info("[1/6] Using explicit domain height override...")
+            mesh_config.domain_height = float(mesh_config.domain_height_override)
+        elif mesh_config.adjust_ceiling_for_terrain and min_elevation >= 0.0:
             logger.info("[1/6] Adjusting domain ceiling for terrain altitude...")
             mesh_config.domain_height = mesh_config.domain_height + min_elevation
         
@@ -271,6 +279,7 @@ class TerrainMeshPipeline:
             'metadata_path': str(metadata_path) if metadata_path else None,
             'has_roughness': True,  # roughness_map.npz is always written
             'roughness_is_constant': roughness_is_constant,
+            'domain_height': float(mesh_config.domain_height),
         }
         
         return results

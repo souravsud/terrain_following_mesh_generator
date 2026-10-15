@@ -196,12 +196,13 @@ def write_metadata(**kwargs):
             "terrain": {
                 "center_lat": kwargs['terrain_config'].center_lat,
                 "center_lon": kwargs['terrain_config'].center_lon,
-                "easting": kwargs['centre_utm'][1] ,
-                "northing": kwargs['centre_utm'][0],
+                "easting": kwargs['centre_utm'][0],
+                "northing": kwargs['centre_utm'][1],
                 "center_utm": kwargs['terrain_config'].center_coordinates,
                 "crop_size_km": kwargs['terrain_config'].crop_size_km,
                 "rotation_deg": kwargs['terrain_config'].rotation_deg,
                 "smoothing_sigma": kwargs['terrain_config'].smoothing_sigma,
+                "roughness_smoothing_sigma": kwargs['terrain_config'].roughness_smoothing_sigma,
             },
 
             "grid": {
@@ -217,6 +218,9 @@ def write_metadata(**kwargs):
                 "terrain_normal_first_layer": kwargs['mesh_config'].terrain_normal_first_layer,
                 "total_z_cells": kwargs['mesh_config'].total_z_cells,
                 "z_grading": kwargs['mesh_config'].z_grading,
+                "domain_height_override": kwargs['mesh_config'].domain_height_override,
+                "first_cell_height": kwargs['mesh_config'].first_cell_height,
+                "adjust_ceiling_for_terrain": kwargs['mesh_config'].adjust_ceiling_for_terrain,
                 "patch_types": kwargs['mesh_config'].patch_types,
             } if kwargs['mesh_config'] else None,
 

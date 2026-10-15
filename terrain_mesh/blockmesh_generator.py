@@ -36,6 +36,7 @@ class BlockMeshGenerator:
             extract_inlet_face_info=config.extract_inlet_face_info,
             roughness_data=roughness_data,
             roughness_transform=roughness_transform,
+            first_cell_height=config.first_cell_height,
         )
 
     def _blockMeshDictCreator(
@@ -51,10 +52,15 @@ class BlockMeshGenerator:
         terrain_normal_first_layer = False,
         roughness_data=None,
         roughness_transform=None,
+        first_cell_height=None,
     ):
         """
         Generates an OpenFOAM blockMeshDict with flexible z-direction grading.
+
+        first_cell_height: optional explicit terrain-normal first-layer height (m).
+        None keeps the height derived from z_grading (HR behaviour).
         """
+        explicit_first_cell = first_cell_height
 
         # Set default patch types if not provided
         if patch_types is None:
@@ -68,7 +74,8 @@ class BlockMeshGenerator:
 
         # Calculate z-direction grading specification
         z_grading_spec,first_cell_height  = self._calculate_z_grading_spec(
-            domain_height, z_grading, total_z_cells,terrain_normal_first_layer
+            domain_height, z_grading, total_z_cells,terrain_normal_first_layer,
+            first_cell_height=explicit_first_cell,
         )
 
         try:
@@ -234,6 +241,8 @@ class BlockMeshGenerator:
                     terrain_normal_first_layer,
                     roughness_data,
                     roughness_transform,
+                    first_cell_height=first_cell_height if explicit_first_cell is not None else None,
+                    remaining_z_grading=self._remaining_z_grading if explicit_first_cell is not None else None,
                 )
             os.makedirs(os.path.dirname(output_dict_file), exist_ok=True)
             # Write blockMeshDict
@@ -471,10 +480,18 @@ class BlockMeshGenerator:
         terrain_normal_first_layer,
         roughness_data=None,
         roughness_transform=None,
-        default_z0=0.1
+        default_z0=0.1,
+        first_cell_height=None,
+        remaining_z_grading=None,
     ):
         """
         Saves inlet face information to a file with mesh parameters AND z0 values.
+
+        With first_cell_height, the file also carries the first-layer height and
+        z_grading is the grading of the remaining total_z_cells-1 layers (what
+        blockMesh actually builds above the first layer), which is how
+        abl_bc_generator reconstructs the inlet levels when first_cell_height is
+        present. The configured grading is kept as z_grading_config.
         """
         z0_min = 0.0002 # Minimum z0 to avoid zero or extremely small values that can cause numerical issues in log-law calculations- values corresponds to that of water
         
@@ -550,12 +567,19 @@ class BlockMeshGenerator:
             f.write("mesh_type=graded\n")
             f.write(f"total_z_cells={total_z_cells}\n")
 
+            def _fmt(specs):
+                return ";".join(",".join(repr(float(v)) for v in spec) for spec in specs)
+
             # Write z_grading
-            f.write("z_grading=")
-            grading_str = ";".join(
-                [f"{spec[0]},{spec[1]},{spec[2]}" for spec in z_grading]
-            )
-            f.write(f"{grading_str}\n")
+            if first_cell_height is not None:
+                f.write(f"first_cell_height={float(first_cell_height)!r}\n")
+                f.write(f"z_grading={_fmt(remaining_z_grading)}\n")
+                f.write(f"z_grading_config={_fmt(z_grading)}\n")
+            else:
+                grading_str = ";".join(
+                    [f"{spec[0]},{spec[1]},{spec[2]}" for spec in z_grading]
+                )
+                f.write(f"z_grading={grading_str}\n")
 
             f.write("# MESH_PARAMETERS_END\n")
             f.write("#\n")
@@ -584,6 +608,7 @@ class BlockMeshGenerator:
         z_grading: List[Tuple[float, float, float]],
         total_z_cells: int,
         terrain_normal_first_layer: bool,
+        first_cell_height: float = None,
     ) -> str:
         """
         Calculate the z-direction grading specification string for OpenFOAM blockMeshDict.
@@ -605,6 +630,14 @@ class BlockMeshGenerator:
             third_cell_size = (z_coords[3] - z_coords[2]) * domain_height
             logger.debug(f"Cell sizes — first: {first_cell_size:.3f}m, second: {second_cell_size:.3f}m, third: {third_cell_size:.3f}m")
             cell_ratio = first_cell_size / second_cell_size
+            if first_cell_height is not None:
+                if abs(first_cell_height - first_cell_size) > 0.01 * first_cell_size:
+                    logger.warning(
+                        f"Explicit first_cell_height {first_cell_height:.4f} m differs from the "
+                        f"z_grading value {first_cell_size:.4f} m by >1%; the bottom block keeps "
+                        f"the z_grading cell ratio."
+                    )
+                first_cell_size = float(first_cell_height)
         else:
             z_coords = create_blockMesh_spacing(total_z_cells + 1, z_grading)
             
@@ -613,11 +646,13 @@ class BlockMeshGenerator:
             expansion_ratio = z_grading[0][2]
             if terrain_normal_first_layer:
                 expansion_ratio = cell_ratio*expansion_ratio
-                
+            self._remaining_z_grading = [(1.0, 1.0, expansion_ratio)]
+
             return f"simpleGrading (1 1 {expansion_ratio})", first_cell_size
 
         else:
             grading_parts = []
+            self._remaining_z_grading = []
             first_region = True
             for length_frac, cell_frac, expansion_ratio in z_grading:
                 if terrain_normal_first_layer:
@@ -633,6 +668,7 @@ class BlockMeshGenerator:
                         cell_frac = (region_cell_count)/ (total_z_cells -1)
                         
                 grading_parts.append(f"({length_frac} {cell_frac} {expansion_ratio})")
+                self._remaining_z_grading.append((length_frac, cell_frac, expansion_ratio))
             grading_str = " ".join(grading_parts)
             return f"multiGrading (1 1 ({grading_str}))", first_cell_size
     

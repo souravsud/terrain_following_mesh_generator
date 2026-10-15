@@ -140,6 +140,12 @@ class MeshConfig:
         patch_types: Dictionary mapping boundary names to OpenFOAM patch types.
                     Defaults: ground=wall, sky=patch, inlet=patch, outlet=patch, sides=patch
         extract_inlet_face_info: If True, extract inlet face information for ABL setup
+        domain_height_override: If set, the domain ceiling is exactly this value (m);
+                    adjust_ceiling_for_terrain is ignored. None = HR behaviour.
+        first_cell_height: If set (with terrain_normal_first_layer), the terrain-normal
+                    first layer is exactly this height (m) and it is written, together
+                    with the grading of the remaining layers, into inletFaceInfo.txt so
+                    the inlet profile is evaluated at the true cell centres. None = HR behaviour.
         
     Raises:
         ValueError: If z_grading fractions don't sum to 1.0
@@ -154,6 +160,9 @@ class MeshConfig:
     
     patch_types: Optional[Dict[str, str]] = None
     extract_inlet_face_info: bool = True
+
+    domain_height_override: Optional[float] = None
+    first_cell_height: Optional[float] = None
 
     # Default surface roughness length used when no roughness map is supplied.
     # When ``rmap_path`` is not passed to the pipeline, a constant roughness map
