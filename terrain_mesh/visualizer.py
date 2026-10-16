@@ -49,12 +49,17 @@ class TerrainVisualizer:
         if 'transition' in zones:
             zone_mask[zones['transition']] = 2  # Transition = 2
         if 'blend' in zones:
-            zone_mask[zones['blend']] = 3  # Flat = 3
+            zone_mask[zones['blend']] = 3  # Blend = 3
         if 'flat' in zones:
-            zone_mask[zones['flat']] = 4  # Flat = 3
-        
+            zone_mask[zones['flat']] = 4  # Flat = 4
+
+        # Side areas (inside domain but not in any named zone) share the
+        # transition colour so the full domain boundary is clearly visible.
+        in_crop = ~np.isnan(treated_elevation)
+        zone_mask[in_crop & (zone_mask == 0)] = 2
+
         im2 = ax.imshow(zone_mask, cmap='viridis', origin='upper')
-        ax.set_title('Smoothing Zones\n(AOI=1, Transition=2, Blend=3, Flat=4)')
+        ax.set_title('Smoothing Zones\n(AOI=1, Transition/Sides=2, Blend=3, Flat=4)')
         plt.colorbar(im2, ax=ax, label='Zone Type')
         
         if rotation_deg is not None and crop_mask is not None:
