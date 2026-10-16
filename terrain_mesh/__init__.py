@@ -43,6 +43,7 @@ from .config import (
     GridConfig, 
     MeshConfig, 
     BoundaryConfig, 
+    LegacyBoundaryConfig,
     VisualizationConfig, 
     load_config
 )
@@ -55,6 +56,7 @@ __all__ = [
     "GridConfig", 
     "MeshConfig",
     "BoundaryConfig",
+    "LegacyBoundaryConfig",
     "VisualizationConfig",
     "load_config",
     "create_uniform_grid_config",

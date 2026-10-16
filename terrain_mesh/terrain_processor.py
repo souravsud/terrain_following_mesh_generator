@@ -19,6 +19,9 @@ from rasterio.warp import calculate_default_transform, reproject, Resampling
 from pyproj import Transformer
 import warnings
 
+# Same floor as the z0 field / inletFaceInfo (water); keeps ln(z0) finite.
+Z0_MIN = 0.0002
+
 logger = logging.getLogger(__name__)
 
 warnings.filterwarnings('ignore', category=rasterio.errors.NotGeoreferencedWarning)
@@ -184,10 +187,18 @@ class TerrainProcessor:
         )
         
         if config.roughness_smoothing_sigma > 0:
-            roughness_data = smooth_terrain_for_cfd(
-                roughness_data,
-                sigma=config.roughness_smoothing_sigma
-            )
+            if config.roughness_smoothing_space == "log":
+                # Local geometric mean: smooth ln(z0), floored at the 0.0002 m
+                # minimum applied downstream, then back-transform.
+                roughness_data = np.exp(smooth_terrain_for_cfd(
+                    np.log(np.maximum(roughness_data, Z0_MIN)),
+                    sigma=config.roughness_smoothing_sigma
+                ))
+            else:
+                roughness_data = smooth_terrain_for_cfd(
+                    roughness_data,
+                    sigma=config.roughness_smoothing_sigma
+                )
         
         return roughness_data, transform
     

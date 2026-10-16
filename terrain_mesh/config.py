@@ -42,6 +42,7 @@ def _validate_grading(grading: List[Tuple[float, float, float]], name: str) -> N
 DEFAULT_AOI_FRACTION = 0.4
 DEFAULT_FLAT_BOUNDARY_THICKNESS = 0.1
 DEFAULT_PLOT_DPI = 150
+LEGACY_DEFAULT_PROGRESSION_RATE = 1.5   # 1.0.0 default, LegacyBoundaryConfig only
 
 
 @dataclass
@@ -59,6 +60,8 @@ class TerrainConfig:
                     geographic extent of the DEM file (GeoTIFF only).
         smoothing_sigma: Gaussian smoothing sigma for DEM (0 = no smoothing)
         roughness_smoothing_sigma: Gaussian smoothing sigma for roughness map (0 = no smoothing)
+        roughness_smoothing_space: 'linear' smooths z0 itself (default); 'log' smooths
+                    ln(z0) and takes exp, i.e. a local geometric mean
         center_coordinates: If True, the coordinate system is transformed such that the center is (0,0)
         
     Raises:
@@ -73,6 +76,7 @@ class TerrainConfig:
     center_lon: Optional[float] = None
     smoothing_sigma: float = DEFAULT_GAUSSIAN_SMOOTHING_SIGMA
     roughness_smoothing_sigma: float = 0
+    roughness_smoothing_space: str = "linear"
     center_coordinates: bool = False
 
     def __post_init__(self):
@@ -82,6 +86,9 @@ class TerrainConfig:
             raise ValueError(f"Latitude must be between -90 and 90, got {self.center_lat}")
         if self.center_lon is not None and not (-180.0 <= self.center_lon <= 180.0):
             raise ValueError(f"Longitude must be between -180 and 180, got {self.center_lon}")
+        if self.roughness_smoothing_space not in ("linear", "log"):
+            raise ValueError("roughness_smoothing_space must be 'linear' or 'log', "
+                             f"got {self.roughness_smoothing_space!r}")
 
 
 @dataclass
@@ -255,6 +262,75 @@ class BoundaryConfig:
             )
 
 
+@dataclass
+class LegacyBoundaryConfig:
+    """terrain_mesh 1.0.0 BoundaryConfig (verbatim), for boundary_treatment: legacy.
+
+    Configuration for boundary treatment with progressive smoothing.
+    
+    This configuration controls the 4-zone boundary treatment:
+    - Area of Interest (AOI): Central region with original terrain
+    - Transition Zone: Progressive smoothing from AOI to boundary
+    - Blend Zone: Smooth blending to target elevation
+    - Flat Zone: Constant elevation at boundary
+    
+    Attributes:
+        aoi_fraction: Fraction of domain considered as AOI (0-1)
+        boundary_mode: Treatment mode - 'uniform' (all sides) or 'directional' (selected sides)
+        flat_boundary_thickness_fraction: Thickness of flat boundary region (0-1)
+        enabled_boundaries: List of boundaries to treat: ['east', 'west', 'north', 'south']
+        smoothing_method: Smoothing kernel type - 'mean', 'gaussian', or 'median'
+        kernel_progression: How smoothing increases - 'exponential' or 'linear'
+        base_kernel_size: Initial smoothing kernel size (auto-calculated if None)
+        max_kernel_size: Maximum smoothing kernel size (auto-calculated if None)
+        progression_rate: Rate of kernel size increase (for exponential progression)
+        boundary_flatness_mode: Flattening method - 'heavy_smooth' or 'blend_target'
+        uniform_elevation: Override boundary height in meters (auto-calculated if None)
+        
+    Raises:
+        ValueError: If aoi_fraction or flat_boundary_thickness_fraction is not in (0, 1)
+        ValueError: If progression_rate is not > 1
+    """
+
+    # Zone definition
+    aoi_fraction: float = DEFAULT_AOI_FRACTION
+
+    # Treatment mode
+    boundary_mode: str = "uniform"  # 'uniform' or 'directional'
+
+    # Boundary sampling parameters
+    flat_boundary_thickness_fraction: float = DEFAULT_FLAT_BOUNDARY_THICKNESS
+    enabled_boundaries: List[str] = None  # For directional mode ['east', 'west']
+
+    # Progressive smoothing parameters
+    smoothing_method: str = "mean"  # 'gaussian', 'mean', 'median'
+    kernel_progression: str = "exponential"  # 'exponential', 'linear'
+    base_kernel_size: int = None
+    max_kernel_size: int = None
+    progression_rate: float = LEGACY_DEFAULT_PROGRESSION_RATE  # For exponential progression
+
+    # Boundary flatness treatment
+    boundary_flatness_mode: str = "heavy_smooth"  # 'heavy_smooth', 'blend_target'
+    uniform_elevation: Optional[float] = None  # Override calculated boundary height
+
+    # Legacy parameters (for backward compatibility if needed)
+    flat_fraction: float = 0.05  # Not used in progressive smoothing
+    flat_boundaries: List[str] = None  # Not used in progressive smoothing
+    transition_smoothing_sigma: float = 3.0  # Not used in progressive smoothing
+    transition_iterations: int = 10  # Not used in progressive smoothing
+
+    def __post_init__(self):
+        if self.enabled_boundaries is None:
+            if self.boundary_mode == "directional":
+                self.enabled_boundaries = ["east", "west"]
+            else:
+                self.enabled_boundaries = ["uniform"]
+
+        # Legacy compatibility
+        if self.flat_boundaries is None:
+            self.flat_boundaries = ["north", "south", "east", "west"]
+
+
 def load_config(config_path: str) -> Dict[str, Any]:
     """Load configuration from YAML file and return instantiated config objects.
     
@@ -301,7 +377,16 @@ def load_config(config_path: str) -> Dict[str, Any]:
     _to_tuples(mesh_data, "z_grading")
     configs["mesh_config"] = MeshConfig(**mesh_data)
 
-    configs["boundary_config"] = BoundaryConfig(**config_data.get("boundary", {}))
+    # boundary_treatment: smooth_step (default, 1.1.0) | legacy (1.0.0 4-zone
+    # progressive smoothing; takes the 1.0.0 boundary keys)
+    boundary_data = dict(config_data.get("boundary", {}))
+    treatment = boundary_data.pop("boundary_treatment", "smooth_step")
+    if treatment == "legacy":
+        configs["boundary_config"] = LegacyBoundaryConfig(**boundary_data)
+    elif treatment == "smooth_step":
+        configs["boundary_config"] = BoundaryConfig(**boundary_data)
+    else:
+        raise ValueError(f"boundary_treatment must be 'smooth_step' or 'legacy', got {treatment!r}")
     configs["visualization_config"] = VisualizationConfig(**config_data.get("visualization", {}))
 
     return configs

@@ -148,6 +148,38 @@ def smooth_terrain_for_cfd(elevation_data, sigma=2.0, preserve_nan=True):
     
     return smoothed
 
+def _boundary_metadata(cfg, boundary_elevations):
+    """Boundary section of pipeline_metadata.json for either treatment."""
+    from .config import LegacyBoundaryConfig
+    if isinstance(cfg, LegacyBoundaryConfig):
+        # 1.0.0 keys, plus which treatment produced the mesh
+        return {
+            "treatment": "legacy_4zone_progressive_smoothing",
+            "boundary_treatment": "legacy",
+            "aoi_fraction": cfg.aoi_fraction,
+            "boundary_mode": cfg.boundary_mode,
+            "flat_boundary_thickness_fraction": cfg.flat_boundary_thickness_fraction,
+            "enabled_boundaries": cfg.enabled_boundaries,
+            "smoothing_method": cfg.smoothing_method,
+            "kernel_progression": cfg.kernel_progression,
+            "base_kernel_size": cfg.base_kernel_size,
+            "max_kernel_size": cfg.max_kernel_size,
+            "progression_rate": cfg.progression_rate,
+            "boundary_flatness_mode": cfg.boundary_flatness_mode,
+            "uniform_elevation": cfg.uniform_elevation,
+            "target_elevations_m": boundary_elevations,
+        }
+    return {
+        "treatment": "smooth_step_extrapolation",
+        "aoi_fraction": cfg.aoi_fraction,
+        "boundary_mode": cfg.boundary_mode,
+        "flat_boundary_thickness_fraction": cfg.flat_boundary_thickness_fraction,
+        "enabled_boundaries": cfg.enabled_boundaries,
+        "clamp_target": cfg.clamp_target,
+        "target_elevations_m": boundary_elevations,
+    }
+
+
 def write_metadata(**kwargs):
     """Save pipeline metadata to a JSON file.
     """
@@ -203,6 +235,7 @@ def write_metadata(**kwargs):
                 "rotation_deg": kwargs['terrain_config'].rotation_deg,
                 "smoothing_sigma": kwargs['terrain_config'].smoothing_sigma,
                 "roughness_smoothing_sigma": kwargs['terrain_config'].roughness_smoothing_sigma,
+                "roughness_smoothing_space": kwargs['terrain_config'].roughness_smoothing_space,
             },
 
             "grid": {
@@ -224,15 +257,7 @@ def write_metadata(**kwargs):
                 "patch_types": kwargs['mesh_config'].patch_types,
             } if kwargs['mesh_config'] else None,
 
-            "boundary": {
-                "treatment": "smooth_step_extrapolation",
-                "aoi_fraction": kwargs['boundary_config'].aoi_fraction,
-                "boundary_mode": kwargs['boundary_config'].boundary_mode,
-                "flat_boundary_thickness_fraction": kwargs['boundary_config'].flat_boundary_thickness_fraction,
-                "enabled_boundaries": kwargs['boundary_config'].enabled_boundaries,
-                "clamp_target": kwargs['boundary_config'].clamp_target,
-                "target_elevations_m": kwargs.get('boundary_elevations', {}),
-            },
+            "boundary": _boundary_metadata(kwargs['boundary_config'], kwargs.get('boundary_elevations', {})),
 
             "visualization": {
                 "create_plots": kwargs['visualization_config'].create_plots,

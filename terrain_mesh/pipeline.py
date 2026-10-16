@@ -8,10 +8,11 @@ import logging
 import numpy as np
 from pathlib import Path
 from typing import Union, Optional, Dict
-from .config import TerrainConfig, GridConfig, MeshConfig, BoundaryConfig, VisualizationConfig
+from .config import TerrainConfig, GridConfig, MeshConfig, BoundaryConfig, LegacyBoundaryConfig, VisualizationConfig
 from .utils import write_metadata, build_roughness_interpolator
 from .terrain_processor import TerrainProcessor
 from .boundary_treatment import BoundaryTreatment
+from .boundary_treatment_legacy import BoundaryTreatment as LegacyBoundaryTreatment
 from .grid_generator import StructuredGridGenerator
 from .visualizer import TerrainVisualizer
 from .blockmesh_generator import BlockMeshGenerator
@@ -139,8 +140,10 @@ class TerrainMeshPipeline:
         
         # Step 2: Apply boundary treatment
         logger.info("[2/6] Applying boundary treatment...")
+        treatment = (LegacyBoundaryTreatment() if isinstance(boundary_config, LegacyBoundaryConfig)
+                     else self.boundary_treatment)
         treated_elevation, boundary_elevations, treated_mask, zones = \
-            self.boundary_treatment.process_boundaries(
+            treatment.process_boundaries(
                 elevation_data, crop_mask, boundary_config, terrain_config.rotation_deg
             )
         
