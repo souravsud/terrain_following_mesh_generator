@@ -196,8 +196,8 @@ def write_metadata(**kwargs):
             "terrain": {
                 "center_lat": kwargs['terrain_config'].center_lat,
                 "center_lon": kwargs['terrain_config'].center_lon,
-                "easting": kwargs['centre_utm'][1] ,
-                "northing": kwargs['centre_utm'][0],
+                "easting": kwargs['centre_utm'][0],
+                "northing": kwargs['centre_utm'][1],
                 "center_utm": kwargs['terrain_config'].center_coordinates,
                 "crop_size_km": kwargs['terrain_config'].crop_size_km,
                 "rotation_deg": kwargs['terrain_config'].rotation_deg,
