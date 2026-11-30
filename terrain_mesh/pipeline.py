@@ -3,6 +3,7 @@
 This module provides the TerrainMeshPipeline class which coordinates all steps
 of the mesh generation process from terrain extraction to OpenFOAM export.
 """
+import copy
 import logging
 import numpy as np
 from pathlib import Path
@@ -97,10 +98,14 @@ class TerrainMeshPipeline:
             ValueError: If configuration parameters are invalid
         """
         
-        # Setup configs and output directory
-        mesh_config = mesh_config or MeshConfig()
-        boundary_config = boundary_config or BoundaryConfig()
-        visualization_config = visualization_config or VisualizationConfig()
+        # Setup configs and output directory. Work on copies: the ceiling
+        # adjustment below must not leak into the caller's config (it used to
+        # accumulate across rotations/terrains sharing one config object).
+        terrain_config = copy.deepcopy(terrain_config)
+        grid_config = copy.deepcopy(grid_config)
+        mesh_config = copy.deepcopy(mesh_config) if mesh_config else MeshConfig()
+        boundary_config = copy.deepcopy(boundary_config) if boundary_config else BoundaryConfig()
+        visualization_config = copy.deepcopy(visualization_config) if visualization_config else VisualizationConfig()
         
         if output_dir is None:
             output_dir = Path.cwd() / 'terrain_mesh_output'
